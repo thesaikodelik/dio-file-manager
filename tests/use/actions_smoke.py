@@ -1,4 +1,4 @@
-"""Thirteen action checks through Win32 input, on correct/hidden.py's desktop.
+"""Action checks through Win32 input, on correct/hidden.py's desktop.
 
 Brokered Open With and Terminal use an explicit stand-in: never activate an
 existing shell/terminal on the user's desktop. Properties uses the real sheet.
@@ -325,6 +325,53 @@ def inside():
         finally:
             close_native(a, h)
 
+    def fallback(a, trigger, expected, toast=False):
+        opened = Path(str(a.base)+'.opened')
+        marker = WORK/'open-with-launch.json'
+        marker.unlink(missing_ok=True)
+        recorded = opened.read_text(encoding='utf-8').splitlines() if opened.exists() else []
+        trigger(a)
+        choice = next((name for verb, name in expected if verb == 'open-with'), None)
+        if choice:
+            h, _, _ = native_window(a, lambda r: r[1].startswith('DFM shell stand-in open-with'))
+            try:
+                record = json.loads(marker.read_text(encoding='utf-8'))
+                assert record['desktop'] == desktop(a.tid), record
+                assert record['args'] == [str(SAND/choice)], record
+            finally:
+                close_native(a, h)
+        if toast:
+            a.until('Expected an Open error notice', lambda: a.snap()['toast_rect'][3] > 0)
+        else:
+            assert a.snap()['toast_rect'][3] == 0, 'Open showed an unexpected toast'
+        actual = opened.read_text(encoding='utf-8').splitlines() if opened.exists() else []
+        assert actual == recorded + [verb+'\t'+str(SAND/name) for verb, name in expected], actual
+        if not choice:
+            assert not marker.exists(), 'Unexpected Open With stand-in'
+
+    def double_open(a):
+        xy = a.cell_xy(0)
+        a.click(*xy)
+        a.click(*xy)
+
+    def enter_open(a):
+        a.cell(0)
+        a.key(13)
+
+    def missing_open(a):
+        a.cell(0)
+        assert a.snap()['selection'] == ['پروندهٔ پاک‌شده.dfm-noassoc']
+        (SAND/'پروندهٔ پاک‌شده.dfm-noassoc').unlink()
+        a.key(13)
+
+    def multi_open(a):
+        names = a.snap()['names']
+        a.cell(0)
+        for i in range(1, len(names)):
+            a.cell(i, (17,))
+        assert sorted(a.snap()['selection']) == sorted(names)
+        menu(a, 'Open')
+
     def control(a, label):
         """The window's own longest wait while it only opens and closes the menu: what frames and a busy computer cost
         without any terminal. Open in Terminal gets that plus 150 ms."""
@@ -537,12 +584,18 @@ def inside():
         source.mkdir()
         with preserved_clipboard(a.hwnd):
             a.key(ord('L'), (17,))
-            other = threading.Thread(target=put_text, args=(str(source), .15))
+            other = threading.Thread(target=put_text, args=('xx' + str(source), .15))
             other.start(); time.sleep(.05)
             a.key(ord('V'), (17,)); other.join()
+            a.key(36)  # Home, then delete one character on press and one on repeat.
+            a.msg(0x100, 46, 1)
+            time.sleep(.06)
+            a.msg(0x100, 46, 0x40000001)
+            time.sleep(.06)
+            a.msg(0x101, 46, 0xC0000001)
             a.key(13)
             s = a.wait_ready()
-            assert s['path'].lower() == str(source).lower(), ('Pasted text did not reach the path field', s['path'])
+            assert s['path'].lower() == str(source).lower(), ('Pasting and repeated Delete did not edit the path field', s['path'])
 
     def busy_clipboard(a):
         """Ctrl+C and then Ctrl+V while another program has the clipboard open for 700 ms each time (the app waited only
@@ -607,18 +660,222 @@ def inside():
 
     def permanent(a):
         target = SAND/'action target.txt'
-        a.cell(0); a.key(46, (16,))
-        a.until('Shift+Delete did not ask', lambda: a.snap()['act'] & 4)
+        unexpected = WORK/'unexpected-open-launch.json'
+        opened = unexpected.read_bytes() if unexpected.exists() else None
+
+        def prompt():
+            a.key(46, (16,))
+            a.until('Shift+Delete did not ask', lambda: a.snap()['act'] & 4)
+
+        def cancelled():
+            a.until('Cancel left the dialog open', lambda: not a.snap()['act'] & 4)
+            assert target.exists(), 'Cancel deleted the file'
+            assert a.snap()['selection'] == [target.name], 'Cancel lost selection'
+
+        a.cell(0)
+        prompt()
+        a.key(27)
+        cancelled()
+        prompt()
+        a.key(9)
+        a.msg(0x100, 13, 1)  # Hold Enter on Cancel and keep the selected file under the prompt.
+        cancelled()
+        for _ in range(3):
+            a.msg(0x100, 13, 0x40000001)
+            cancelled()
+        a.msg(0x101, 13, 0xC0000001)
+        assert (unexpected.read_bytes() if unexpected.exists() else None) == opened, 'Held Enter opened the file'
+        a.key(13)
+        h, _, _ = native_window(a, lambda r: r[1].startswith('DFM shell stand-in unexpected-open'))
+        close_native(a, h)
+        opened = unexpected.read_bytes()
+        for keys in ((37,), (37, 39, 9)):
+            prompt()
+            for key in keys:
+                a.key(key, (16,) if key == 9 else ())
+            a.key(32)
+            cancelled()
+        prompt()
         assert target.exists(), 'Deleted before confirmation'
         a.snap('permanent-cancel'); click_rect(a, 5)
-        assert target.exists(), 'Cancel deleted the file'
-        a.until('Cancel left the dialog open', lambda: not a.snap()['act'] & 4)
-        a.key(46, (16,))
-        a.until('Second Shift+Delete did not ask', lambda: a.snap()['act'] & 4)
-        click_rect(a, 6); finished(a)
-        assert not target.exists(), 'Confirm kept the file'
+        cancelled()
+
+        class CopyData(C.Structure):
+            _fields_ = [('dwData', C.c_size_t), ('cbData', W.DWORD), ('lpData', C.c_void_p)]
+
+        for move, mods in ((9, ()), (9, (16,)), (39, ())):
+            prompt()
+            a.key(37)  # Focus Cancel.
+            key = W.DWORD(move)
+            burst = CopyData(0x44464B, C.sizeof(key), C.addressof(key))
+            a.keys(mods)
+            a.msg(0x4A, 0, C.addressof(burst))
+            assert a.snap()['act'] & 4 and target.exists(), f'Enter with focus move {move}, {mods} activated a button'
+            a.keys(())
+            a.key(27)
+            cancelled()
+
+        prompt()
+        a.msg(0x8)  # Lose and regain focus while a confirmation key could be held elsewhere.
+        a.msg(0x6, 1)
+        a.msg(0x7)
+        for key in (13, 32):
+            a.msg(0x100, key, 0x40000001)
+            assert a.snap()['act'] & 4 and target.exists(), 'A repeat without a fresh press confirmed Delete'
+            a.msg(0x101, key, 0xC0000001)
+        for key in (13, 32):
+            for modifier in (18, 17, 91):
+                a.key(key, (modifier,))
+                assert a.snap()['act'] & 4 and target.exists(), (key, modifier, 'Modified key confirmed Delete')
+        a.keys((18,))
+        a.msg(0x104, 32, 0x20000001)  # Windows sends Alt+Space as WM_SYSKEYDOWN.
+        a.msg(0x105, 32, 0xE0000001)
+        a.keys(())
+        assert a.snap()['act'] & 4 and target.exists(), 'Alt+Space confirmed Delete'
+        a.key(27)
+        cancelled()
+
+        a.keys((16,))
+        a.msg(0x100, 46, 1)
+        a.until('Held Shift+Delete did not ask', lambda: a.snap()['act'] & 4)
+        a.keys(())
+        a.key(27)
+        cancelled()
+        a.msg(0x100, 46, 0x40000001)
+        assert not a.snap()['act'] & 2, 'Held Delete started a Trash job after Cancel'
+        cancelled()
+        a.msg(0x101, 46, 0xC0000001)
+        a.key(46)
+        a.until('Fresh Delete after key-up did not move the fixture to Trash', lambda: not target.exists())
+        finished(a)
+        a.key(ord('Z'), (17,))
+        a.until('Undo did not restore the fixture', target.exists)
+        a.until('Restored fixture was not listed', lambda: target.name in a.snap()['names'])
+        a.cell(a.snap()['names'].index(target.name))
+
+        # The window dispatches Shift+Delete, Shift release, a Delete repeat, and Enter before drawing.
+        burst = CopyData(0x44464B, 0, None)
+        a.msg(0x4A, 0, C.addressof(burst))
+        a.until('Coalesced Shift+Delete and repeat did not leave the prompt open', lambda: a.snap()['act'] & 4)
+        assert not a.snap()['act'] & 2 and target.exists(), 'Coalesced Delete moved the file to Trash'
+        assert unexpected.read_bytes() == opened, 'Opening-frame Enter opened the file'
+        a.key(13)
+        a.until('Fresh Enter did not delete the file', lambda: not target.exists())
+        finished(a)
+        assert (SAND/'keep.txt').exists(), 'Confirmation deleted an unselected file'
         a.key(ord('Z'), (17,)); time.sleep(.3)
         assert not target.exists(), 'Permanent delete was only Trash'
+
+        target = SAND/'confirm mouse.txt'
+        a.until('Deleted file stayed in the listing', lambda: a.snap()['count'] == 3)
+        a.cell(0)
+        assert a.snap()['selection'] == [target.name]
+        prompt()
+        click_rect(a, 6); finished(a)
+        assert not target.exists(), 'Mouse confirm kept the file'
+        target = SAND/'confirm space.txt'
+        a.until('Mouse-deleted file stayed in the listing', lambda: a.snap()['count'] == 2)
+        a.cell(0)
+        assert a.snap()['selection'] == [target.name]
+        prompt()
+        a.key(32)
+        a.until('Space did not activate focused Delete', lambda: not target.exists())
+        finished(a)
+        assert (SAND/'keep.txt').exists()
+
+    def hash_title(a):
+        for leaf in ('budget##2026.txt', 'budget###2026.txt'):
+            a.cell(a.snap()['names'].index(leaf))
+            title = f'Delete “{leaf}” Permanently?'
+            a.key(46, (16,))
+            a.until('Shift+Delete did not show the full title', lambda: a.snap()['delete_title'] == title)
+            a.key(9)  # Focus Cancel before the resize.
+            reflow_prompt(a)
+            assert a.snap()['delete_title'] == title
+            a.key(13)
+            assert not a.snap()['act'] & 4 and (SAND/leaf).exists(), 'Resizing did not preserve Cancel focus'
+
+    def reflow_prompt(a):
+        window, client = W.RECT(), W.RECT()
+        assert U.GetWindowRect(a.hwnd, C.byref(window))
+        assert U.GetClientRect(a.hwnd, C.byref(client))
+        width, height = window.right - window.left, window.bottom - window.top
+        scale = U.GetDpiForWindow(a.hwnd) / 96
+        narrow = width - client.right + round(360 * scale)
+        assert U.SetWindowPos(a.hwnd, None, 0, 0, narrow, height, 0x16)
+        a.until('Prompt did not reflow to narrow width', lambda: a.snap()['vw'] <= 361)
+        assert a.snap()['delete_title']
+        assert U.SetWindowPos(a.hwnd, None, 0, 0, width, height, 0x16)
+        a.until('Prompt did not return to desktop width', lambda: a.snap()['vw'] > 900)
+
+    def trash_permanent(a, keyboard_menu=False):
+        from uuid import uuid4
+
+        target = SAND/f'dfm-trash-{uuid4().hex}.txt'
+        target.write_text('fixture', encoding='utf-8')
+        a.until('Test fixture did not appear', lambda: target.name in a.snap()['names'])
+        a.cell(a.snap()['names'].index(target.name))
+        assert a.snap()['selection'] == [target.name]
+        a.key(46)
+        a.until('Fixture did not move to Trash', lambda: not target.exists())
+        finished(a)
+        x, y, w, h = next(row['r'] for row in a.snap()['sbrows'] if row['key'] == 'trash')
+        a.click(x+w/2, y+h/2)
+        a.until('Trash did not list the fixture', lambda: a.snap()['loc'] == 3 and a.snap()['state'] == 1)
+        a.key(ord('F'), (17,))
+        for ch in target.name:
+            a.msg(0x102, ord(ch))
+        a.until('Trash filter did not isolate the fixture', lambda: a.snap()['names'] == [target.name])
+        a.cell(0)
+        assert a.snap()['selection'] == [target.name], 'Trash confirm must target the fixture only'
+
+        if keyboard_menu:
+            for key in (32, 13):
+                a.rclick(*a.cell_xy(0))
+                for _ in range(3):
+                    level = a.snap()['cascades'][-1]
+                    i = level['highlight']
+                    if i >= 0 and level['rows'][i]['label'] == 'Delete Permanently':
+                        break
+                    a.key(40)
+                else:
+                    raise AssertionError('Could not highlight Delete Permanently')
+                a.key(key)
+                a.until('Keyboard menu activation did not open the prompt', lambda: a.snap()['views'] & 1)
+                if key == 32:
+                    a.key(9); a.key(13)
+                    a.until('Tab from focused Delete did not move to Cancel', lambda: not a.snap()['views'] & 1)
+                    assert a.snap()['names'] == [target.name]
+            a.key(13)
+            a.until('Enter did not confirm the keyboard menu prompt', lambda: not a.snap()['views'] & 4 and target.name not in a.snap()['names'])
+            return
+
+        a.rclick(*a.cell_xy(0))
+        rows = a.snap()['cascades'][-1]['rows']
+        x, y, w, h = next(row['r'] for row in rows if row['label'] == 'Delete Permanently')
+        a.click(x+w/2, y+h/2)
+        a.until('Mouse-opened Trash delete prompt missing', lambda: a.snap()['views'] & 1)
+        time.sleep(.25)
+        a.snap('trash-mouse-delete')
+        a.key(13)
+        assert a.snap()['views'] & 1, 'Mouse-opened Trash prompt acted on Enter without focus'
+        a.key(9); a.key(13)
+        a.until('Tab+Enter did not cancel the mouse-opened Trash prompt', lambda: not a.snap()['views'] & 1)
+        assert a.snap()['selection'] == [target.name], 'Cancelling removed the Trash fixture'
+
+        for action in ('Escape', 'Tab then Enter', 'Enter'):
+            a.key(46, () if action == 'Enter' else (16,))
+            a.until('Trash Delete did not ask', lambda: a.snap()['views'] & 1)
+            assert a.snap()['names'] == [target.name], 'Trash item was removed before confirmation'
+            if action == 'Tab then Enter':
+                a.key(9)
+            if action != 'Escape':
+                reflow_prompt(a)
+            a.key(27 if action == 'Escape' else 13)
+            a.until(f'Trash delete prompt stayed open after {action}', lambda: not a.snap()['views'] & 1)
+            if action != 'Enter':
+                assert a.snap()['selection'] == [target.name], 'Cancelling removed the Trash fixture'
+        a.until('Enter did not permanently delete the Trash fixture', lambda: not a.snap()['views'] & 4 and target.name not in a.snap()['names'])
 
     def progress(a):
         source, dest = SAND/'source', SAND/'destination'
@@ -662,6 +919,25 @@ def inside():
             os.environ.pop('DFM_TEST_COPY_DELAY_MS', None)
 
     check('1-open-with', lambda a: launch(a, 'open-with', 'Open With…', True))
+    # Let the real association lookup run. Both native launch paths remain intercepted.
+    unexpected_open = os.environ.pop('DFM_TEST_OPEN')
+    os.environ['DFM_TEST_OPEN_ASSOC'] = '1'
+    try:
+        for type_name, leaf in (('unknown', 'unknown.dfm-noassoc'), ('extensionless', 'extensionless')):
+            for entry, trigger in (('double-click', double_open), ('enter', enter_open),
+                                   ('menu', lambda a: menu(a, 'Open'))):
+                check(f'1b-fallback-{type_name}-{entry}',
+                      lambda a: fallback(a, trigger, [('open-with', leaf)]), (leaf,))
+        check('1b-fallback-missing', lambda a: fallback(a, missing_open, [], toast=True),
+              ('پروندهٔ پاک‌شده.dfm-noassoc',), theme='dark', extra=('--size', '360x280'))
+        check('1b-fallback-multi-one', lambda a: fallback(a, multi_open,
+              [('open', 'a.txt'), ('open-with', 'b.dfm-noassoc')]), ('a.txt', 'b.dfm-noassoc'))
+        check('1b-fallback-multi-several', lambda a: fallback(a, multi_open, [('open', 'a.txt')], toast=True),
+              ('a.txt', 'b.dfm-noassoc', 'c'))
+        check('1b-fallback-multi-dll-sys', lambda a: fallback(a, multi_open, [], toast=True), ('a.dll', 'b.sys'))
+    finally:
+        os.environ['DFM_TEST_OPEN'] = unexpected_open
+        os.environ.pop('DFM_TEST_OPEN_ASSOC', None)
     check('2-terminal', quiet)
     os.environ['DFM_TEST_TERMINAL_DELAY_MS'] = '1500'   # the app reads it at its start
     try:
@@ -681,7 +957,10 @@ def inside():
     check('11-toast-clear-of-label-1280-light', lambda a: toast_label(a, '1280-light'), TOAST_FILES, theme='light', extra=('--size', '1280x800'))
     check('12-toast-clear-of-label-360-dark', lambda a: toast_label(a, '360-dark'), TOAST_FILES, theme='dark', extra=('--size', '360x280'))
     check('5-name-conflicts', conflicts)
-    check('6-shift-delete', permanent)
+    check('6-shift-delete', permanent, ('action target.txt', 'confirm mouse.txt', 'confirm space.txt', 'keep.txt'))
+    check('6-shift-delete-trash', trash_permanent, ())
+    check('6-shift-delete-trash-menu', lambda a: trash_permanent(a, keyboard_menu=True), ())
+    check('6-shift-delete-hash-title', hash_title, ('budget##2026.txt', 'budget###2026.txt'), extra=('--size', '1280x800'))
     check('7-progress-cancel', progress)
     check('8-cut-keeps-newer-clipboard', newer_clipboard)
     check('9-text-field-paste', text_paste)

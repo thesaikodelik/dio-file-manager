@@ -166,6 +166,12 @@ bool act_drop_files(char **paths, size_t n, const char *dest, bool move);   /* a
 bool act_drop_allowed(void);                /* no dialog holds the window */
 void act_jobs_snapshot(FILE *f);
 bool ui_dialog_begin(cui_ctx *ui, const char *title, bool *open, const char *description, bool persistent, bool no_close_button); /* every dialog: names shortened by dlg_short_name, long words broken to fit */
+void app_guard_delete_repeats(cui_ctx *ui);
+bool app_delete_focus_moved(void);
+void ui_delete_prompt_discard_input(cui_ctx *ui);
+void ui_delete_prompt_started(cui_ctx *ui);
+bool ui_delete_prompt(cui_ctx *ui, const char *title, bool *open, bool focus_delete, cui_rect buttons[2]);
+const char *ui_delete_prompt_title(cui_ctx *ui);
 bool act_safe_to_restart(void);
 bool ui_ghost_renaming(void);
 void ui_update_open(void);
@@ -190,7 +196,7 @@ void act_shutdown(void);
 void ui_sidebar_snapshot(FILE *f);
 void ui_sidebar_shutdown(void);
 void act_pre_frame(void);
-void act_keys(void);                        /* F2, Ctrl+Shift+N, Ctrl+C/X/V, Delete, Shift+Delete, Alt+Enter */
+void act_keys(int delete_mods);             /* F2, Ctrl+Shift+N, Ctrl+C/X/V, Delete, Shift+Delete, Alt+Enter */
 bool act_jobs_active(void);                 /* a file job is running: the header shows its ring */
 void act_dismiss_popups(void);              /* a side-button press closed the popups: the operations popover must not reopen */
 void act_job_button(void);                  /* header: running-job ring and its popover */
@@ -222,7 +228,8 @@ void ui_what_frame(void);
 void ui_what_snapshot(FILE *f);
 void ui_what_shutdown(void);
 bool ctxmenu_submenu_begin(cui_ctx *ui, const char *label);
-bool ctxmenu_item_ex(cui_ctx *ui, const char *label, const cui_menu_item_opts *opts);
+enum ctxmenu_pick { CTXMENU_NONE, CTXMENU_MOUSE, CTXMENU_KEYBOARD };
+enum ctxmenu_pick ctxmenu_item_ex(cui_ctx *ui, const char *label, const cui_menu_item_opts *opts);
 cui_rect ctxmenu_last_rect(void);
 #define ctxmenu_item(ui, label, ...) ctxmenu_item_ex((ui), (label), &(cui_menu_item_opts){__VA_ARGS__})
 void ctxmenu_shell_start(const char *folder, const char *const *paths, size_t count, unsigned flags, POINT point);
@@ -236,6 +243,7 @@ void act_open_terminal(void);               /* starts the terminal on a worker: 
 #define WM_DFM_TERMINAL (WM_APP + 20)       /* posted by that worker when the start failed (lParam: the job): the window shows the toast */
 void act_terminal_failed(void *job);        /* the window's thread, for WM_DFM_TERMINAL: queue the failure; the next frame shows the toast */
 bool act_modal_open(void);
+bool act_delete_prompt_open(void);
 int act_state(void);                        /* bit 0 popover, 1 job, 2 delete dialog, 3 conflict dialog, 4 undo */
 void act_test_snapshot(FILE *f);             /* observation only, for real-input checks */
 
@@ -248,7 +256,7 @@ bool app_selection_all_starred(void);
 void view_location_text(int vis_index, char *out, size_t cap);
 void views_open_location(void);
 void views_restore_selection(void);
-void views_ask_delete(void);
+void views_ask_delete(bool keyboard);
 void views_ask_empty(void);
 enum ctx_act {
     CTX_NONE, CTX_OPEN, CTX_OPEN_WITH, CTX_COMPARE, CTX_OPEN_FILE_LOC, CTX_OPEN_ITEM_LOC,
@@ -257,9 +265,10 @@ enum ctx_act {
     CTX_SELECT_ALL, CTX_NEW_FOLDER, CTX_PASTE, CTX_TERMINAL, CTX_FRESH_TRASH,
     CTX_TRASH_RESTORE, CTX_TRASH_DELETE, CTX_TRASH_EMPTY
 };
-enum ctx_act views_trash_menu(bool ctx_item);
+enum ctx_act views_trash_menu(bool ctx_item, bool *keyboard);
 void views_frame(void);
 bool views_modal_open(void);
+bool views_delete_prompt_open(void);
 int views_state(void);
 void ui_trash_bar(void);
 void ui_fresh_bar(void);                    /* Just Made: the line above the groups */

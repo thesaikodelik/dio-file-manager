@@ -57,7 +57,7 @@ static struct {
     char name[300], orig[300], target[FS_PATH_MAX];
     int sel_a, sel_b;              /* byte range selected when the popover opens */
 
-    bool delete_open;
+    bool delete_open, delete_focus;
     char delete_title[300];
     char **delete_paths;
     size_t delete_n;
@@ -329,9 +329,9 @@ void act_trash_groups(void) {
     free_paths(all, total);
 }
 
-static void do_trash(void) {
+static void do_trash(bool keyboard) {
     if (A.loc == LOC_FRESH) { act_trash_groups(); return; }
-    if (A.loc == LOC_TRASH) { views_ask_delete(); return; }
+    if (A.loc == LOC_TRASH) { views_ask_delete(keyboard); return; }
     if (!files_view() || A.sel_n == 0 || A.loc == LOC_RECENT) return;
     size_t n;
     char **p = selected_paths(&n);
@@ -339,10 +339,10 @@ static void do_trash(void) {
     free_paths(p, n);
 }
 
-void act_trash_selection(void) { do_trash(); }
+void act_trash_selection(void) { do_trash(false); }
 
 static void ask_delete_forever(void) {
-    if (A.loc == LOC_TRASH) { views_ask_delete(); return; }
+    if (A.loc == LOC_TRASH) { views_ask_delete(true); return; }
     if (!files_view() || A.sel_n == 0 || A.loc == LOC_RECENT) return;
     free_paths(G.delete_paths, G.delete_n);
     G.delete_paths = selected_paths(&G.delete_n);
@@ -351,17 +351,47 @@ static void ask_delete_forever(void) {
         dlg_short_leaf(G.delete_paths[0], nm, sizeof nm);
         snprintf(G.delete_title, sizeof G.delete_title, "Delete \xE2\x80\x9C%s\xE2\x80\x9D Permanently?", nm);
     } else snprintf(G.delete_title, sizeof G.delete_title, "Delete %d Items Permanently?", (int)G.delete_n);
-    G.delete_open = true;
+    G.delete_open = G.delete_focus = true;
+    ui_delete_prompt_started(A.ui);
+}
+
+void app_open_vis(int i) {
+    if (i < 0 || i >= A.vis_n || A.loc == LOC_TRASH || (app_item(i)->flags & FS_INCOMING)) return;
+    char p[FS_PATH_MAX];
+    app_path_of(i, p, sizeof p);
+    if (app_item(i)->flags & FS_DIR) { app_navigate(p); return; }
+    HRESULT hr = shell_open(hwnd(), p);
+    if (FAILED(hr)) toast_error("Could not open the file", (DWORD)hr, p);
 }
 
 static void open_selected(void) {
     if (A.sel_n == 1) { app_open_vis(first_selected()); return; }
-    size_t n;
+    size_t n, unassoc_n = 0;
+    char *first_target = NULL;
+    const char *unassociated = NULL, *failed = NULL;
+    HRESULT error = S_OK;
     char **paths = selected_paths(&n);
     for (size_t i = 0; i < n; i++) if (!fs_is_dir(paths[i])) {
-        HRESULT hr = shell_open(hwnd(), paths[i]);
-        if (FAILED(hr)) toast_error("Could not open the file", (DWORD)hr, paths[i]);
+        char *target;
+        HRESULT hr = shell_open_no_fallback(hwnd(), paths[i], &target);
+        if (hr == HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION)) {
+            if (unassoc_n++ == 0) {
+                first_target = target; target = NULL;
+                unassociated = first_target ? first_target : paths[i];
+            }
+        } else if (FAILED(hr) && !failed) { failed = paths[i]; error = hr; }
+        free(target);
     }
+    if (unassoc_n == 1) {
+        HRESULT hr = shell_open_with(hwnd(), unassociated);
+        if (FAILED(hr) && !failed) { failed = unassociated; error = hr; }
+    } else if (unassoc_n > 1) {
+        char detail[96];
+        snprintf(detail, sizeof detail, "%zu files have no default app. Open one file to choose an app.", unassoc_n);
+        cui_toast(A.ui, "No default app", .description = detail, .tone = CUI_TONE_WARNING, .duration = 7);
+    }
+    if (failed) toast_error("Could not open the file", (DWORD)error, failed);
+    free(first_target);
     free_paths(paths, n);
 }
 
@@ -540,7 +570,9 @@ bool act_modal_open(void) {
     return ui_crash_is_open() || ui_update_is_open() || G.pop != POP_NONE || G.want_pop != POP_NONE || G.delete_open || G.conflict_open || views_modal_open();
 }
 
-void act_keys(void) {
+bool act_delete_prompt_open(void) { return G.delete_open || views_delete_prompt_open(); }
+
+void act_keys(int delete_mods) {
     update_status u; update_get(&u); if (u.state == UP_APPLYING) return;
     cui_ctx *ui = A.ui;
     if (act_modal_open()) return;
@@ -551,8 +583,11 @@ void act_keys(void) {
     if (cui_shortcut(ui, CUI_MOD_CTRL, CUI_KEY_C)) do_copy(false);
     if (cui_shortcut(ui, CUI_MOD_CTRL, CUI_KEY_X)) do_copy(true);
     if (cui_shortcut(ui, CUI_MOD_CTRL, CUI_KEY_V)) do_paste();
-    if (cui_shortcut(ui, 0, CUI_KEY_DELETE)) do_trash();
-    if (cui_shortcut(ui, CUI_MOD_SHIFT, CUI_KEY_DELETE)) ask_delete_forever();
+    if (cui_key_pressed(ui, CUI_KEY_DELETE)) {
+        if (delete_mods == CUI_MOD_SHIFT) ask_delete_forever();
+        else if (delete_mods == 0) do_trash(true);
+        if (act_modal_open()) return;
+    }
     if (cui_shortcut(ui, CUI_MOD_ALT, CUI_KEY_ENTER)) properties(A.sel_n > 0);
     if (cui_shortcut(ui, CUI_MOD_CTRL, CUI_KEY_D) && !cui_wants_keyboard(ui) && A.loc == LOC_FOLDER && !A.searching) app_sidebar_add(A.path);   /* GNOME's Add to Bookmarks */
     if (cui_shortcut(ui, CUI_MOD_CTRL, CUI_KEY_Z) && G.undo_toast >= 0 && !ui_ghost_took_undo()) { cui_toast_dismiss(ui, G.undo_toast); G.undo_toast = -1; start_undo(); }
@@ -563,10 +598,10 @@ void act_pre_frame(void) {
     if (cui_mouse_clicked(A.ui, CUI_MOUSE_RIGHT)) A.ctx_item = false;
 }
 
-static enum ctx_act menu_items(void) {
+static enum ctx_act menu_items(bool *keyboard) {
     cui_ctx *ui = A.ui;
     enum ctx_act act = CTX_NONE;
-    if (A.loc == LOC_TRASH) return views_trash_menu(G.ctx_item);
+    if (A.loc == LOC_TRASH) return views_trash_menu(G.ctx_item, keyboard);
     if (A.loc == LOC_FRESH) {
         if (G.ctx_item && A.sel_n > 0) {
             if (ctxmenu_item(ui, "Open Folder", .icon = CUI_ICON_FOLDER_OPEN, .shortcut = "Enter", .disabled = A.sel_n != 1)) act = CTX_OPEN;
@@ -656,7 +691,8 @@ static void context_menu(void) {
     if (ctxmenu_begin(ui, "ctxmenu", open_here)) {
         if (!open_here && G.shell_gen != A.nav_gen) { ctxmenu_end(ui); ui_popups_close_all(ui); return; }
         enum ctx_act act = CTX_NONE;
-        if (G.shell_direct) ctxmenu_shell_items(true); else act = menu_items();
+        bool keyboard = false;
+        if (G.shell_direct) ctxmenu_shell_items(true); else act = menu_items(&keyboard);
         ctxmenu_end(ui);
         if (act) ui_crash_note(CR_CTX_PICK, (uint16_t)act, 0);
         switch (act) {
@@ -673,7 +709,7 @@ static void context_menu(void) {
         case CTX_AI_SUGGEST: ui_ghost_suggest(); break;
         case CTX_AI_WHAT: ui_what_start(); break;
         case CTX_AI_WHY: ui_ghost_why(); break;
-        case CTX_TRASH: do_trash(); break;
+        case CTX_TRASH: do_trash(false); break;
         case CTX_REMOVE_RECENT: remove_recent(); break;
         case CTX_STAR: app_star_toggle_selection(); break;
         case CTX_ADD_SIDEBAR: { int i = first_selected(); char p[FS_PATH_MAX]; if (i >= 0) { app_path_of(i, p, sizeof p); app_sidebar_add(p); } break; }
@@ -683,7 +719,7 @@ static void context_menu(void) {
         case CTX_PASTE: do_paste(); break;
         case CTX_TERMINAL: act_open_terminal(); break;
         case CTX_TRASH_RESTORE: views_restore_selection(); break;
-        case CTX_TRASH_DELETE: views_ask_delete(); break;
+        case CTX_TRASH_DELETE: views_ask_delete(keyboard); break;
         case CTX_TRASH_EMPTY: views_ask_empty(); break;
         default: break;
         }
@@ -823,21 +859,11 @@ static void conflict_dialog(void) {
 }
 
 static void delete_dialog(void) {
-    cui_ctx *ui = A.ui;
     if (!G.delete_open) return;
     bool open = true;
-    if (ui_dialog_begin(ui, G.delete_title, &open, "If you delete an item, it will be permanently lost.", false, false)) {
-        cui_dialog_footer_begin(ui);
-        if (cui_button(ui, "Cancel")) open = false;
-        G.delete_buttons[0] = cui_last_rect(ui);
-        if (cui_button(ui, "Delete", .variant = CUI_BUTTON_DANGER)) {
-            start_job(OPS_DELETE, G.delete_paths, G.delete_n, NULL, NULL, "Deleting");
-            open = false;
-        }
-        G.delete_buttons[1] = cui_last_rect(ui);
-        cui_dialog_footer_end(ui);
-        cui_dialog_end(ui);
-    }
+    if (ui_delete_prompt(A.ui, G.delete_title, &open, G.delete_focus, G.delete_buttons))
+        start_job(OPS_DELETE, G.delete_paths, G.delete_n, NULL, NULL, "Deleting");
+    G.delete_focus = false;
     if (!open) { G.delete_open = false; free_paths(G.delete_paths, G.delete_n); G.delete_paths = NULL; G.delete_n = 0; }
 }
 
