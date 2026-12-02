@@ -1,22 +1,22 @@
 # Installs Dio File Manager for the current Windows user (no administrator rights) and makes it the program
 # Windows opens folders with, Win+E included. Run it again to update. The exe is installed only when its SHA-256
 # matches the one GitHub lists for it in the release.
-#   irm https://github.com/omid3098/dio-file-manager/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/thesaikodelik/dio-file-manager/releases/latest/download/install.ps1 | iex
 # To give folders and Win+E back to Explorer:
-#   & "$env:LOCALAPPDATA\Programs\Dio File Manager\dio-file-manager.exe" --default-fm off
+#   & "$env:LOCALAPPDATA\Programs\Dio\dio-file-manager.exe" --default-fm off
 
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'   # the progress bar slows the download in Windows PowerShell 5.1
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $dir = Join-Path $env:LOCALAPPDATA 'Programs\Dio File Manager'
+    $dir = Join-Path $env:LOCALAPPDATA 'Programs\Dio'
     $exe = Join-Path $dir 'dio-file-manager.exe'
     $new = "$exe.download"
 
     # The exe's address and its SHA-256 come from the same release record, so a release published between the two
     # requests cannot pair one release's file with another's digest. The in-app updater checks the same digest.
-    $release = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/omid3098/dio-file-manager/releases/latest' -Headers @{ Accept = 'application/vnd.github+json' }
+    $release = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/thesaikodelik/dio-file-manager/releases/latest' -Headers @{ Accept = 'application/vnd.github+json' }
     $asset = @($release.assets | Where-Object { $_.name -eq 'dio-file-manager.exe' })
     if ($asset.Count -ne 1) { throw "Release $($release.tag_name) has no dio-file-manager.exe." }
     $asset = $asset[0]
@@ -44,7 +44,7 @@
     }
     Move-Item $new $exe
 
-    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Dio File Manager.lnk'
+    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Dio.lnk'
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
     $shortcut.TargetPath = $exe
     $shortcut.WorkingDirectory = $dir

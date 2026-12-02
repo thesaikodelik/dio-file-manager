@@ -59,7 +59,7 @@ static void paths(void) {
     if (test_on) n = GetEnvironmentVariableW(L"DFM_TEST_LOCAL", local_dir, MAX_PATH);
     if (!n) {
         n = GetEnvironmentVariableW(L"LOCALAPPDATA", local_dir, MAX_PATH);
-        if (n && n < MAX_PATH - 20) wcscat_s(local_dir, MAX_PATH, L"\\dio-file-manager");
+        if (n && n < MAX_PATH - 20) wcscat_s(local_dir, MAX_PATH, L"\\dio-launcher");   /* fork: not the upstream folder, see FORK.md */
         else local_dir[0] = 0;
     }
 }

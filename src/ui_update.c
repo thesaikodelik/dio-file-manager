@@ -104,7 +104,7 @@ void ui_update_frame(void) {
                         if (ok && act_safe_to_restart()) update_apply(arg);
                     }
                 } else if (S.state == UP_AVAILABLE || (S.state == UP_ERROR && S.release.size && !S.read_only)) update_request(UP_DOWNLOAD);
-                else if (S.read_only) shell_open((HWND)A.hwnd, "https://github.com/omid3098/dio-file-manager/releases/latest");
+                else if (S.read_only) shell_open((HWND)A.hwnd, "https://github.com/thesaikodelik/dio-file-manager/releases/latest");
                 else { notice = true; update_request(UP_CHECK); }
             }
         }

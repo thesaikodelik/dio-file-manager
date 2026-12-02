@@ -6,7 +6,7 @@
 #include <stddef.h>
 
 #define WM_DFM_UPDATE (WM_APP + 21)
-#define UPDATE_FEED L"https://api.github.com/repos/omid3098/dio-file-manager/releases/latest"
+#define UPDATE_FEED L"https://api.github.com/repos/thesaikodelik/dio-file-manager/releases/latest"
 typedef struct update_release {
     char tag[24], notes[1024], url[2048];
     DWORD size;

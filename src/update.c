@@ -157,7 +157,7 @@ bool update_parse(const char *data, size_t n, update_release *out) {
     ws(&j);
     if (j.overflow || j.p != j.end || seen != 31 || matches != 1 || !update_version(tag, false, v)) return false;
     strcpy_s(a.tag, sizeof a.tag, tag);
-    if (!strncmp(notes, "https://github.com/omid3098/dio-file-manager/releases/", 51) && !strchr(notes, '\\') && !strchr(notes, '@')) strcpy_s(a.notes, sizeof a.notes, notes);
+    if (!strncmp(notes, "https://github.com/thesaikodelik/dio-file-manager/releases/", sizeof "https://github.com/thesaikodelik/dio-file-manager/releases/" - 1) && !strchr(notes, '\\') && !strchr(notes, '@')) strcpy_s(a.notes, sizeof a.notes, notes);
     *out = a; return true;
 }
 

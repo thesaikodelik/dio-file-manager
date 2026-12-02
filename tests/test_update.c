@@ -9,7 +9,7 @@
 /* Keep checks active in MinSizeRel too. */
 #undef assert
 #define assert(c) do { if (!(c)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); exit(1); } } while (0)
-static const char release_json[] = "{\"tag_name\":\"v0.1.14\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/omid3098/dio-file-manager/releases/tag/v0.1.14\",\"body\":\"spoof \\\"tag_name\\\": \\\"v9.0.0\\\" \\\\ file\",\"assets\":[{\"name\":\"dio-file-manager.exe\",\"size\":800000,\"browser_download_url\":\"https://github.com/omid3098/dio-file-manager/releases/download/v0.1.14/dio-file-manager.exe\",\"digest\":\"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}]}";
+static const char release_json[] = "{\"tag_name\":\"v0.1.14\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://github.com/thesaikodelik/dio-file-manager/releases/tag/v0.1.14\",\"body\":\"spoof \\\"tag_name\\\": \\\"v9.0.0\\\" \\\\ file\",\"assets\":[{\"name\":\"dio-file-manager.exe\",\"size\":800000,\"browser_download_url\":\"https://github.com/thesaikodelik/dio-file-manager/releases/download/v0.1.14/dio-file-manager.exe\",\"digest\":\"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"}]}";
 static void replace(char *out, const char *from, const char *to) {
     const char *p = strstr(release_json, from); assert(p);
     size_t n = (size_t)(p - release_json); memcpy(out, release_json, n); strcpy_s(out + n, 4096 - n, to); strcat_s(out, 4096, p + strlen(from));
@@ -36,7 +36,7 @@ static void parser(void) {
     assert(!update_parse(release_json, strlen(release_json) - 1, &r));
     replace(s, "\"body\":", "\"unknown\":{\"nested\": [true, false, null, -1.2e+3]},\"body\":"); assert(update_parse(s, strlen(s), &r));
     replace(s, "\"body\":", "\"unknown\": 01,\"body\":"); assert(!update_parse(s, strlen(s), &r));
-    replace(s, "https://github.com/omid3098/dio-file-manager/releases/tag/v0.1.14", "https://evil.test/release"); assert(update_parse(s, strlen(s), &r) && !r.notes[0]);
+    replace(s, "https://github.com/thesaikodelik/dio-file-manager/releases/tag/v0.1.14", "https://evil.test/release"); assert(update_parse(s, strlen(s), &r) && !r.notes[0]);
     replace(s, "v0.1.14", "v0.1.14\\u0000"); assert(!update_parse(s, strlen(s), &r));
     const char *a = strstr(release_json, "{\"name\""); assert(a);
     size_t prefix = (size_t)(a - release_json), asset_len = strlen(a) - 2;

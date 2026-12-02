@@ -17,7 +17,7 @@
 
 static const wchar_t *CLASS_NAME = L"DioFileManagerResident";
 static const wchar_t *HOTKEYS = L"DisabledHotkeys";
-static const wchar_t *RUN_VALUE = L"Dio File Manager";
+static const wchar_t *RUN_VALUE = L"Dio File Manager Win+E";   /* fork: not the upstream name, see FORK.md */
 enum { HOTKEY_ID = 1, MSG_RELEASE = WM_APP + 1, MSG_END_BRIDGE = WM_APP + 2 };
 
 static bool in_resident;          /* this process is the resident one: it never stops itself */
