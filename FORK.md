@@ -8,10 +8,13 @@ of the author's work and follows every upstream change.
 - **Updates come from this fork.** `UPDATE_FEED` in `src/update.h` reads this fork's latest release, and the in-app
   update link opens this fork's releases page. An upstream build would replace the fork's features with the next
   upstream release.
-- **Upstream is merged every day.** `.github/workflows/sync-upstream.yml` merges upstream `main`, tags the next version
-  and has `release.yml` build and publish it. Versions count on from the higher of the two repositories' newest
-  release, so a fork build is never numbered below the upstream release it contains. A merge conflict, or an upstream
-  change to a workflow file, stops the sync until it is merged by hand.
+- **Upstream is merged every day, and versions are upstream's.** `.github/workflows/sync-upstream.yml` merges upstream
+  `main`; when upstream publishes a release, the fork tags its own `main` with the same version and has `release.yml`
+  build and publish it. The fork never makes a version number of its own (a push to `main` releases nothing), so its
+  numbers never run ahead of or clash with upstream's, and the in-app updater moves on with each upstream release.
+  The fork's own changes reach users with the next upstream release; until then they can be tried from the
+  `Build branch` run's artifact. A merge conflict, or an upstream change to a workflow file, stops the sync until it
+  is merged by hand.
 - **Same install paths as upstream.** The exe, the launcher, the Run value and the registry keys keep upstream's
   names, so a machine that already allows upstream Dio (for example with antivirus exceptions on its two folders)
   allows this build too.

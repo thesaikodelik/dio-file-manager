@@ -39,23 +39,22 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream https://github.com/omid3098/dio-file-manager.git
           git fetch --no-tags upstream main
-          if git merge-base --is-ancestor upstream/main HEAD; then echo 'Already has everything from upstream.'; exit 0; fi
-          before=$(git rev-parse HEAD)
-          git merge --no-edit -m 'Merge upstream omid3098/dio-file-manager main' upstream/main
-          if git diff --quiet "$before" HEAD -- src cmake CMakeLists.txt install.ps1; then
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo 'Already has everything from upstream.'
+          else
+            git merge --no-edit -m 'Merge upstream omid3098/dio-file-manager main' upstream/main
             git push origin HEAD:main
-            echo 'Merged; nothing that ships changed, so no release.'
-            exit 0
+            echo 'Merged upstream main.'
           fi
-          # The next version counts from the higher of this fork's and upstream's newest release, so a fork build
-          # never carries a lower number than the upstream release it contains.
+          # The fork's version is upstream's: once main contains upstream's newest release, that same tag is put on
+          # main and built. Upstream tags a release a few minutes after its push to main, so a run that merges before
+          # the tag exists leaves the release to a later run. The fork's own changes ship with the next upstream release.
           pick() { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1; }
-          mine=$(git tag --list 'v*' | pick || true)
-          theirs=$(git ls-remote --tags --refs upstream 'v*' | sed 's#.*refs/tags/##' | pick || true)
-          base=$(printf '%s\n%s\n' "$mine" "$theirs" | pick)
-          IFS=. read -r major minor patch <<< "${base#v}"
-          tag="v$major.$minor.$((patch + 1))"
+          tag=$(git ls-remote --tags --refs upstream 'v*' | sed 's#.*refs/tags/##' | pick || true)
+          if [ -z "$tag" ] || git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then echo "No new upstream release."; exit 0; fi
+          git fetch --no-tags upstream "+refs/tags/$tag:refs/remotes/upstream/release"
+          if ! git merge-base --is-ancestor upstream/release HEAD; then echo "$tag is not in main yet."; exit 0; fi
           git tag "$tag"
-          git push origin HEAD:main "refs/tags/$tag"
+          git push origin "refs/tags/$tag"
           gh workflow run release.yml --ref main -f tag="$tag"
-          echo "Merged and asked Release to build $tag."
+          echo "Asked Release to build $tag."

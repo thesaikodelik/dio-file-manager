@@ -50,11 +50,8 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $tag = '${{ github.event.inputs.tag }}' }
           elseif ($env:GITHUB_REF_TYPE -eq 'tag') { $tag = $env:GITHUB_REF_NAME }
           elseif ((git tag --points-at HEAD --list 'v*')) { Write-Host 'This commit already has a version tag; nothing to release.' }
-          else {
-            $v = git tag --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
-            if (-not $v) { throw 'No version tag found to count from.' }
-            $tag = "v$($v.Major).$($v.Minor).$($v.Build + 1)"; $new = '1'
-          }
+          # Fork: versions are upstream's own numbers, tagged by Sync upstream (see FORK.md), so a push to main releases nothing.
+          else { Write-Host 'Fork: a push to main makes no new version.' }
           Write-Host "TAG=$tag NEW=$new"
           "TAG=$tag" >> $env:GITHUB_ENV
           "NEW=$new" >> $env:GITHUB_ENV
