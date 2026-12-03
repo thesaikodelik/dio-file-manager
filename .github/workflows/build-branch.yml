@@ -1,0 +1,37 @@
+# Fork only: builds and tests every branch except main and keeps the exe as a run artifact, so a feature can be tried
+# before it reaches main (where release.yml publishes it).
+name: Build branch
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Build
+        run: |
+          cmake -S . -B build -A x64
+          cmake --build build --config MinSizeRel -j 4
+
+      - name: Test
+        run: ctest --test-dir build -C MinSizeRel --output-on-failure -E dfm-ops
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dio-file-manager-${{ github.sha }}
+          path: |
+            build/MinSizeRel/dio-file-manager.exe
+            build/MinSizeRel/dio-file-manager.pdb
+          if-no-files-found: warn
