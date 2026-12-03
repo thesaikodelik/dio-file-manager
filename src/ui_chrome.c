@@ -201,7 +201,7 @@ static void main_menu(const header_plan *hp) {
                     ROW("Start in This Folder", .icon = CUI_ICON_MAP_PIN, .checked = start_folder()[0] && same_path(A.path, start_folder()))) action = 10;
                 cui_menu_separator(ui);
                 if (ui_crash_available() && ROW("Crash Report\xE2\x80\xA6", .icon = CUI_ICON_FILE_TEXT)) action = 9;
-                if (ROW(ui_update_label(), .icon = CUI_ICON_DOWNLOAD)) action = 8;
+                if (ROW(ui_update_label(), .icon = CUI_ICON_DOWNLOAD, .shortcut = DFM_VERSION)) action = 8;   /* fork: the version, out of the sidebar's foot */
                 dfm_menu.item = cui_get_rect(ui, cui_make_id(ui, "Use as Default File Manager"));   /* a menu item does not set the last rect */
             }
             cui_menu_end(ui);
