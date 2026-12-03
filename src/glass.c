@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <dwmapi.h>
+#include <stdlib.h>
 #include <cui/cui.h>
 #include "glass.h"
 
@@ -24,13 +25,18 @@ bool glass_on(void) { return possible && glass_chosen(); }
 static void apply(void) {
     if (!win) return;
     bool on = glass_on();
-    MARGINS m = { on ? -1 : 0, on ? -1 : 0, on ? -1 : 0, on ? -1 : 0 };
+    /* TEMPORARY experiment switches, removed before this reaches main */
+    char ev[16] = "";
+    int ext = GetEnvironmentVariableA("DFM_GLASS_MARGINS", ev, sizeof ev) ? atoi(ev) : -1;
+    MARGINS m = { on ? ext : 0, on ? ext : 0, on ? ext : 0, on ? ext : 0 };
     DwmExtendFrameIntoClientArea(win, &m);
     HRGN none = on ? CreateRectRgn(0, 0, -1, -1) : NULL;
     DWM_BLURBEHIND bb = { DWM_BB_ENABLE | (on ? DWM_BB_BLURREGION : 0), on, none, FALSE };
     DwmEnableBlurBehindWindow(win, &bb);
     if (none) DeleteObject(none);
     int backdrop = on ? 3 /* DWMSBT_TRANSIENTWINDOW, Acrylic */ : 1 /* DWMSBT_NONE */;
+    if (on && GetEnvironmentVariableA("DFM_GLASS_BACKDROP", ev, sizeof ev)) backdrop = atoi(ev);
+    if (on && GetEnvironmentVariableA("DFM_GLASS_NOBLUR", ev, sizeof ev)) { DWM_BLURBEHIND off = { DWM_BB_ENABLE, FALSE, NULL, FALSE }; DwmEnableBlurBehindWindow(win, &off); }
     DwmSetWindowAttribute(win, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, &backdrop, sizeof backdrop);
 }
 
