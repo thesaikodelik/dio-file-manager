@@ -1,0 +1,61 @@
+# Fork only: brings omid3098/dio-file-manager's main into this fork every day and releases the result, so the app's
+# in-app updater (which reads this fork's releases, see FORK.md) keeps getting the author's fixes on top of the fork's own
+# features. A merge conflict fails the run, and nothing is pushed until it is resolved by hand.
+#
+# A push made with GITHUB_TOKEN starts no other workflow, so this run tags the merge itself and then asks Release to
+# build that tag (workflow_dispatch is the one event GITHUB_TOKEN may start). GITHUB_TOKEN also cannot push a change to
+# a file in .github/workflows: when upstream edits one, the push fails and the merge is done by hand.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Merge and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/omid3098/dio-file-manager.git
+          git fetch --no-tags upstream main
+          if git merge-base --is-ancestor upstream/main HEAD; then echo 'Already has everything from upstream.'; exit 0; fi
+          before=$(git rev-parse HEAD)
+          git merge --no-edit -m 'Merge upstream omid3098/dio-file-manager main' upstream/main
+          if git diff --quiet "$before" HEAD -- src cmake CMakeLists.txt install.ps1; then
+            git push origin HEAD:main
+            echo 'Merged; nothing that ships changed, so no release.'
+            exit 0
+          fi
+          # The next version counts from the higher of this fork's and upstream's newest release, so a fork build
+          # never carries a lower number than the upstream release it contains.
+          pick() { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1; }
+          mine=$(git tag --list 'v*' | pick || true)
+          theirs=$(git ls-remote --tags --refs upstream 'v*' | sed 's#.*refs/tags/##' | pick || true)
+          base=$(printf '%s\n%s\n' "$mine" "$theirs" | pick)
+          IFS=. read -r major minor patch <<< "${base#v}"
+          tag="v$major.$minor.$((patch + 1))"
+          git tag "$tag"
+          git push origin HEAD:main "refs/tags/$tag"
+          gh workflow run release.yml --ref main -f tag="$tag"
+          echo "Merged and asked Release to build $tag."

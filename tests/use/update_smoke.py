@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
         FEED['hits'] += 1
         if self.path == '/releases/latest':
             data = json.dumps({'tag_name': FEED['tag'], 'draft': False, 'prerelease': False,
-                               'html_url': 'https://github.com/omid3098/dio-file-manager/releases/tag/' + FEED['tag'],
+                               'html_url': 'https://github.com/thesaikodelik/dio-file-manager/releases/tag/' + FEED['tag'],
                                'assets': [{'name': 'dio-file-manager.exe', 'size': len(PAYLOAD),
                                            'browser_download_url': self.server.origin + '/asset',
                                            'digest': 'sha256:' + ('0' * 64 if FEED['bad'] else hashlib.sha256(PAYLOAD).hexdigest())}]}).encode()

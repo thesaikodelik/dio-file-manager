@@ -210,7 +210,7 @@ def update_deferral(path, saved, folder):
         def log_message(self, *_): pass
         def do_GET(self):
             data = json.dumps({'tag_name':tag,'draft':False,'prerelease':False,
-                'html_url':'https://github.com/omid3098/dio-file-manager/releases/tag/'+tag,
+                'html_url':'https://github.com/thesaikodelik/dio-file-manager/releases/tag/'+tag,
                 'assets':[{'name':'dio-file-manager.exe','size':base.EXE.stat().st_size,
                 'digest':'sha256:'+'0'*64,'browser_download_url':origin+'/asset'}]}).encode()
             self.send_response(200); self.send_header('Content-Length',str(len(data)))
