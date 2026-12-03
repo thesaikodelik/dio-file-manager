@@ -184,7 +184,10 @@ static void main_menu(const header_plan *hp) {
                 if (ROW("System", .icon = CUI_ICON_MONITOR, .checked = A.theme_pref == 0)) action = 2;
                 if (ROW("Light", .icon = CUI_ICON_SUN, .checked = A.theme_pref == 1)) action = 3;
                 if (ROW("Dark", .icon = CUI_ICON_MOON, .checked = A.theme_pref == 2)) action = 4;
-                if (ROW("Glass", .icon = CUI_ICON_SPARKLES, .checked = glass_chosen())) action = 11;   /* fork: the Acrylic backdrop */
+                cui_menu_separator(ui);
+                cui_menu_label(ui, "Style");   /* Classic is the theme as it was; Glass puts Windows 11's Acrylic behind the window */
+                if (ROW("Classic", .icon = CUI_ICON_PANEL_LEFT, .checked = !glass_chosen())) action = 11;
+                if (ROW("Glass", .icon = CUI_ICON_LAYERS, .checked = glass_chosen())) action = 12;
                 cui_menu_separator(ui);
                 if (ROW("Show Hidden Files", .icon = CUI_ICON_EYE, .checked = A.show_hidden, .shortcut = "Ctrl H")) {
                     action = 5;
@@ -218,7 +221,7 @@ static void main_menu(const header_plan *hp) {
     case 7: app_toggle_default_fm(); dfm_menu.on = app_default_fm(); break;
     case 8: ui_update_open(); break;
     case 9: ui_crash_open(); break;
-    case 11: glass_set(!glass_chosen()); break;
+    case 11: case 12: glass_set(action == 12); break;
     case 10: start_folder_set(start_folder()[0] && same_path(A.path, start_folder()) ? NULL : A.path); break;
     }
 }
