@@ -3,7 +3,7 @@
 #include <cui/cui.h>
 #include "glass.h"
 
-static const wchar_t KEY[] = L"Software\Dio File Manager", VALUE[] = L"Glass";
+static const wchar_t KEY[] = L"Software\\Dio File Manager", VALUE[] = L"Glass";
 static int chosen = -1;
 static bool possible;
 static HWND win;

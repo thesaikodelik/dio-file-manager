@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "ui.h"
-#include "glass.h"
 #include <shlobj.h>
 
 /* Pinned CUI assets; the linker drops the four unused embedded text fonts. */
@@ -67,7 +66,6 @@ void theme_apply(cui_ctx *ui, bool dark) {
     t->radius_panel = 14;
     t->radius_surface = 20;
     t->text_body = 14;
-    glass_tint(t, dark);   /* fork: Main Menu > Glass */
 }
 
 static bool file_exists(const char *path) {

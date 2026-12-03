@@ -2,7 +2,7 @@
 #include <wchar.h>
 #include "winplace.h"
 
-static const wchar_t KEY[] = L"Software\Dio File Manager", VALUE[] = L"WindowPlacement";
+static const wchar_t KEY[] = L"Software\\Dio File Manager", VALUE[] = L"WindowPlacement";
 typedef struct { DWORD version; RECT normal; DWORD maximized; } saved_place;
 
 void winplace_save(void *hwnd) {

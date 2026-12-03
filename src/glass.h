@@ -10,5 +10,5 @@ bool glass_on(void);                       /* chosen and possible */
 bool glass_chosen(void);                   /* chosen, for the menu's check */
 void glass_init(void *hwnd, bool possible);
 void glass_set(bool on);
-void glass_tint(void *theme, bool dark);   /* theme.c: makes the backgrounds see-through; a cui_theme * */
+void glass_tint(void *theme, bool dark);   /* after theme_apply: makes the backgrounds see-through; a cui_theme * */
 #endif

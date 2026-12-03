@@ -3,7 +3,7 @@
 #include "fs.h"
 #include "startfolder.h"
 
-static const wchar_t KEY[] = L"Software\Dio File Manager", VALUE[] = L"StartFolder";
+static const wchar_t KEY[] = L"Software\\Dio File Manager", VALUE[] = L"StartFolder";
 static char folder[FS_PATH_MAX];
 static bool loaded;
 

@@ -794,6 +794,7 @@ static void frame(void) {
     cui_ctx *ui = A.ui;
     A.dark = cui_get_theme_mode(ui) == CUI_THEME_DARK;
     theme_apply(ui, A.dark);
+    glass_tint(cui_theme_get(ui), A.dark);   /* fork: Main Menu > Glass */
     chrome_begin_frame();
     dnd_frame_begin();
     ui_loading_frame_begin();
