@@ -573,9 +573,18 @@ static void view_options_menu(cui_placement where) {
     for (int i = 0; i < FS_SORT_COUNT; i++)
         if (ROW(KEYS[i], .checked = A.sort_key == i)) app_set_sort(i, A.sort_desc);
     cui_menu_separator(ui);
-    if (ROW("Reversed Order", .checked = A.sort_desc)) app_set_sort(A.sort_key, !A.sort_desc);
-    /* Date headings in the details view, with folders among the files, while sorted by Modified or Created */
-    if (ROW("Group by Date", .checked = fs_group_dates())) { fs_set_group_dates(!fs_group_dates()); app_resort_keep(); }
+    /* Two toggles side by side, one row in place of two, so the menu fits a window of ordinary height. Group by Date puts date
+     * headings in the details view, with folders among the files, while sorted by Modified or Created. */
+    cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_CENTER) {
+        static const char *const labels[2] = { "Reversed", "Group by Date" };
+        static const char *const icons[2] = { CUI_ICON_ARROW_DOWN, CUI_ICON_CALENDAR };
+        bool on[2] = { A.sort_desc, fs_group_dates() };
+        if (cui_toggle_group(ui, "sort-toggles", labels, 2, on, .icons = icons)) {
+            if (on[0] != A.sort_desc) app_set_sort(A.sort_key, on[0]);
+            if (on[1] != fs_group_dates()) { fs_set_group_dates(on[1]); app_resort_keep(); }
+            ui_menu_eat_activation();
+        }
+    }
     if (ROW("Show Hidden Files", .checked = A.show_hidden, .shortcut = "Ctrl H")) { A.show_hidden = !A.show_hidden; app_rebuild_view(); }
     if (!ui_tree_shown() && app_loc_key() && (A.view_own || A.view_diff_default)) {
         cui_menu_separator(ui);
