@@ -578,8 +578,8 @@ static void view_options_menu(cui_placement where) {
     for (int i = 0; i < FS_SORT_COUNT; i++)
         if (ROW(KEYS[i], .checked = A.sort_key == i)) app_set_sort(i, A.sort_desc);
     cui_menu_separator(ui);
-    /* Two toggles side by side, one row in place of two, so the menu fits a window of ordinary height; each takes half the
-     * width, as Set as Default and Reset do. Group by Date puts date headings in the details view, with folders among the
+    /* Two toggles side by side, one row in place of two, so the menu fits a window of ordinary height. Group by Date keeps
+     * its whole label and Reversed fills the rest, so the pair spans the menu as Set as Default and Reset do. Group by Date puts date headings in the details view, with folders among the
      * files, while sorted by Modified or Created. */
     cui_row(ui, .width = CUI_FILL, .gap = 8) {
         bool desc = A.sort_desc, group = fs_group_dates();
@@ -588,7 +588,7 @@ static void view_options_menu(cui_placement where) {
             app_set_sort(A.sort_key, !desc);
             ui_menu_eat_activation();
         }
-        if (cui_button(ui, "Group by Date", .variant = CUI_BUTTON_SECONDARY, .width = CUI_FILL, .icon = CUI_ICON_CALENDAR,
+        if (cui_button(ui, "Group by Date", .variant = CUI_BUTTON_SECONDARY, .width = CUI_FIT, .icon = CUI_ICON_CALENDAR,
                        .selected = group, .color = group ? CUI_COLOR_ACCENT : CUI_COLOR_FOREGROUND)) {
             fs_set_group_dates(!group);
             app_resort_keep();
