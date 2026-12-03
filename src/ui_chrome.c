@@ -9,6 +9,7 @@
 #include "fresh.h"
 #include "dlgtext.h"
 #include "watch.h"
+#include "startfolder.h"
 #include "sidebar.h"
 #include "dfm-version.h"
 
@@ -193,6 +194,9 @@ static void main_menu(const header_plan *hp) {
                 if (ROW("Use as Default File Manager", .icon = CUI_ICON_FOLDER_OPEN, .checked = dfm_menu.on)) {
                     action = 7;
                 }
+                /* New windows open here in place of Home; checked while this folder is the one. Clicking it again goes back to Home. */
+                if (A.loc == LOC_FOLDER && !A.searching &&
+                    ROW("Start in This Folder", .icon = CUI_ICON_MAP_PIN, .checked = start_folder()[0] && same_path(A.path, start_folder()))) action = 10;
                 cui_menu_separator(ui);
                 if (ui_crash_available() && ROW("Crash Report\xE2\x80\xA6", .icon = CUI_ICON_FILE_TEXT)) action = 9;
                 if (ROW(ui_update_label(), .icon = CUI_ICON_DOWNLOAD)) action = 8;
@@ -212,6 +216,7 @@ static void main_menu(const header_plan *hp) {
     case 7: app_toggle_default_fm(); dfm_menu.on = app_default_fm(); break;
     case 8: ui_update_open(); break;
     case 9: ui_crash_open(); break;
+    case 10: start_folder_set(start_folder()[0] && same_path(A.path, start_folder()) ? NULL : A.path); break;
     }
 }
 
