@@ -56,5 +56,5 @@ jobs:
           if ! git merge-base --is-ancestor upstream/release HEAD; then echo "$tag is not in main yet."; exit 0; fi
           git tag "$tag"
           git push origin "refs/tags/$tag"
-          gh workflow run release.yml --ref main -f tag="$tag"
+          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref main -f tag="$tag"   # -R: with an upstream remote, gh would pick upstream
           echo "Asked Release to build $tag."
