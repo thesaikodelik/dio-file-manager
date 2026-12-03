@@ -1,6 +1,8 @@
 /* Dio File Manager: window, navigation, selection and the command line for screenshots. */
 #include <windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#undef VIEW_LIST   /* commctrl.h uses this name for a list-view control constant. */
 #include <objbase.h>
 #include <ctype.h>
 #include <math.h>
@@ -30,20 +32,46 @@
 #include "startfolder.h"
 #include "winplace.h"
 #include "glass.h"
+#include "folderview.h"
+#include "views.h"
 
 #define WM_DFM_SIZES (WM_APP + 7)   /* the folder-size engine has results: draw a frame */
 #define WM_DFM_WATCH (WM_APP + 8)   /* the folder watch settled a change: draw a frame, which lists the folder again */
+#define WM_DFM_ASSOC_CHANGED (WM_APP + 24)
+#define WM_DFM_TEST_ASSOC_CHANGE (WM_APP + 25)
 static void sizes_notify(void) { if (A.hwnd) PostMessageW((HWND)A.hwnd, WM_DFM_SIZES, 0, 0); }
 static void watch_notify(void) { if (A.hwnd) PostMessageW((HWND)A.hwnd, WM_DFM_WATCH, 0, 0); }
+static void icons_notify(void *ctx) { if (ctx) PostMessageW((HWND)ctx, WM_APP_ICON_READY, 0, 0); }
 
 app_t A;
 static cui_app *g_app;
 static WNDPROC test_window_proc;
+static const wchar_t file_icons_message_name[] = L"DioFileManager.FileIconsChanged";
+static UINT file_icons_message;
+static ULONG assoc_notify;
+
+static BOOL CALLBACK notify_file_icons(HWND hwnd, LPARAM enabled) {
+    if (GetPropW(hwnd, file_icons_message_name))
+        PostMessageW(hwnd, file_icons_message, (WPARAM)enabled, 0);
+    return TRUE;
+}
+
+static void file_icons_saved(bool enabled) {
+    if (file_icons_message) EnumWindows(notify_file_icons, enabled);
+}
+
+void app_toggle_file_icons(void) {
+    A.show_app_icons = !A.show_app_icons;
+    fv_set_file_icons(A.show_app_icons, file_icons_saved);
+    ui_file_icons_invalidate();
+    cui_request_redraw(A.ui);
+}
 
 /* An inactive desktop has no physical pointer. Its automatic leave messages
  * would overwrite the driver's real mouse messages before the frame runs. */
 static bool test_mode;
 static unsigned test_minimizations;
+static unsigned test_icon_wakes;
 static wchar_t typed[16];       /* letters typed while no field has the keyboard; they open the search */
 static int typed_n;
 static float zoom_wheel;
@@ -77,12 +105,35 @@ static bool keep_place;   /* a window on the desktop (not a screenshot or a chec
 static LRESULT CALLBACK test_input_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     LRESULT chrome_result;
     if ((m == WM_CLOSE || m == WM_DESTROY) && keep_place) winplace_save(h);
+    if (m == WM_DFM_TRASH_COUNT) {
+        A.trash_n = (int)w;
+        if (A.ui) cui_request_redraw(A.ui);
+        return 0;
+    }
+    if (m == WM_DFM_TEST_ASSOC_CHANGE && test_mode) {
+        /* A private test desktop has no Shell broker to relay events between processes. */
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST | SHCNF_FLUSHNOWAIT, NULL, NULL);
+        return 0;
+    }
+    if (m == WM_DFM_ASSOC_CHANGED || (file_icons_message && m == file_icons_message)) {
+        if (m == WM_DFM_ASSOC_CHANGED || A.show_app_icons != (w != 0)) {
+            if (m == file_icons_message) A.show_app_icons = w != 0;
+            ui_file_icons_invalidate();
+            if (A.ui) cui_request_redraw(A.ui);
+        }
+        return 0;
+    }
+    if (m == WM_DESTROY) {
+        if (assoc_notify) { SHChangeNotifyDeregister(assoc_notify); assoc_notify = 0; }
+        RemovePropW(h, file_icons_message_name);
+    }
     if (m == WM_SIZE && A.ui) {
         ui_crash_note(CR_RESIZE, LOWORD(l), HIWORD(l));
         if (test_mode && (w == SIZE_MINIMIZED || !LOWORD(l) || !HIWORD(l))) test_minimizations++;
     }
     if (m == WM_DFM_UPDATE) { if (w == 1) { defaultfm_sync(); ui_crash_arm(); } if (A.ui) cui_request_redraw(A.ui); return 0; }
-    if (m == WM_DFM_SIZES || m == WM_DFM_WATCH || m == WM_DFM_SHELLMENU) { if (A.ui) cui_request_redraw(A.ui); return 0; }
+    if (m == WM_APP_ICON_READY && test_mode) test_icon_wakes++;
+    if (m == WM_DFM_SIZES || m == WM_DFM_WATCH || m == WM_DFM_SHELLMENU || m == WM_APP_ICON_READY) { if (A.ui) cui_request_redraw(A.ui); return 0; }
     if (m == WM_DEVICECHANGE && watch_device_event(w, l)) return TRUE;   /* Windows asks to remove the drive: the watch lets go of the folder first */
     if (m == WM_DFM_DRAG) { dnd_run(); return 0; }
     if (m == WM_DFM_TERMINAL) { act_terminal_failed((void *)l); return 0; }
@@ -197,10 +248,10 @@ bool app_is_narrow(void) { return A.sidebar_gone; }   /* the narrow chrome: the 
 const fs_entry *app_item(int i) { return &A.list->items[A.vis[i]]; }
 const char *app_item_name(int i) { return fs_name(A.list, A.vis[i]); }
 
-void app_path_of(int i, char *out, size_t cap) {
-    if (A.loc != LOC_FOLDER || A.searching) { snprintf(out, cap, "%s", fs_extra(A.list, app_item(i)->path_off)); return; }
-    size_t bl = strlen(A.path);
-    snprintf(out, cap, "%s%s%s", A.path, (bl && A.path[bl - 1] == '\\') ? "" : "\\", app_item_name(i));
+bool app_path_of(int i, char *out, size_t cap) {
+    if (A.loc == LOC_FOLDER && !A.searching) return fs_join_path(out, cap, A.path, app_item_name(i));
+    int bytes = snprintf(out, cap, "%s", fs_extra(A.list, app_item(i)->path_off));
+    return bytes >= 0 && (size_t)bytes < cap;
 }
 
 /* The app applies the three theme choices itself: it must know whether the result is dark for the window chrome. */
@@ -424,6 +475,7 @@ static void go_hist(int pos) {
 void app_back(void) { go_hist(A.hist_pos - 1); }
 void app_forward(void) { go_hist(A.hist_pos + 1); }
 void app_reload(void) {
+    ui_file_icons_invalidate();
     if (A.searching) { fsearch_refresh(); fsearch_changed(); return; }
     if (A.loc == LOC_FOLDER) load_entry(A.path);
     else if (A.loc != LOC_OTHER) { char e[3] = { '@', (char)('0' + A.loc), 0 }; load_entry(e); }
@@ -990,7 +1042,7 @@ static void test_snapshot(const char *base) {
     }
     fprintf(f, "],\"names\":[");
     for (int i = 0; i < A.vis_n && i < 300; i++) { if (i) fputc(',', f); json_text(f, app_item_name(i)); }
-    fprintf(f, "],\"details_rows\":[");
+    fprintf(f, "],\"file_icons\":%d,\"icon_wakes\":%u,\"details_rows\":[", A.show_app_icons, test_icon_wakes);
     if (A.view == VIEW_LIST) for (int i = A.first_row; i < A.last_row && i < A.vis_n; i++) {
         if (i != A.first_row) fputc(',', f);
         fprintf(f, "%.2f", ui_list_row_y(i + 1) - ui_list_row_y(i));
@@ -1048,7 +1100,9 @@ static void test_snapshot(const char *base) {
 }
 
 static void window_frame(cui_ctx *ui, void *user) {
-    (void)ui;
+    /* A minimized window has no layout and should keep its pre-minimize geometry. */
+    cui_vec2 viewport = cui_viewport_size(ui);
+    if (viewport.x <= 0 || viewport.y <= 0) return;
     static int frames;
     A.frame_no++;
     LARGE_INTEGER t0, t1, hz;
@@ -1201,6 +1255,11 @@ int main(void) {
     memset(&A, 0, sizeof A);
     A.ui = cui_app_ui(g_app);
     A.hwnd = cui_app_native_window(g_app);
+    file_icons_message = RegisterWindowMessageW(file_icons_message_name);
+    if (file_icons_message) SetPropW(hwnd, file_icons_message_name, (HANDLE)1);
+    const SHChangeNotifyEntry changes = { NULL, TRUE };
+    assoc_notify = SHChangeNotifyRegister(hwnd, SHCNRF_ShellLevel, SHCNE_ASSOCCHANGED, WM_DFM_ASSOC_CHANGED, 1, &changes);
+    ui_file_icons_set_notify(icons_notify, A.hwnd);
     dnd_init(A.hwnd, test_mode);
     fsz_start(sizes_notify);
     if (test_mode) {   /* a check never walks the owner's drives: only the folders it names */
@@ -1217,11 +1276,12 @@ int main(void) {
     chrome_init(hwnd, o.w, o.h, 360, 280);
     if (o.inactive) chrome_set_active(false);
     app_load_view();
+    A.show_app_icons = fv_file_icons_enabled();
     if (o.view >= 0) app_cli_view(o.view);
     if (o.zoomv >= 0) app_cli_zoomv(o.zoomv);
     if (o.tree) app_set_tree(true);
     A.cursor = A.anchor = -1; A.hover = -1; A.last_click_idx = -1;
-    A.trash_check_t = -100;
+    views_refresh_trash_count(hwnd);
     starred_load();
     sidebar_load();
     for (int i = 0; i < 7; i++) fs_known(i, A.places[i], sizeof A.places[i]);
@@ -1286,6 +1346,7 @@ int main(void) {
     dnd_shutdown();
     act_shutdown();
     ui_sidebar_shutdown();
+    ui_file_icons_shutdown();
     app_flush_view();
     cui_app_destroy(g_app);
     return rc;

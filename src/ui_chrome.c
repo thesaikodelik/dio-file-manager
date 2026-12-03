@@ -12,6 +12,7 @@
 #include "startfolder.h"
 #include "glass.h"
 #include "sidebar.h"
+#include "folderview.h"
 #include "dfm-version.h"
 
 static const char *const PLACE_LABEL[7] = { "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos" };
@@ -186,12 +187,13 @@ static void main_menu(const header_plan *hp) {
                 if (ROW("Dark", .icon = CUI_ICON_MOON, .checked = A.theme_pref == 2)) action = 4;
                 cui_menu_separator(ui);
                 cui_menu_label(ui, "Style");   /* Classic is the theme as it was; Glass puts Windows 11's Acrylic behind the window */
-                if (ROW("Classic", .icon = CUI_ICON_PANEL_LEFT, .checked = !glass_chosen())) action = 11;
-                if (ROW("Glass", .icon = CUI_ICON_LAYERS, .checked = glass_chosen())) action = 12;
+                if (ROW("Classic", .icon = CUI_ICON_PANEL_LEFT, .checked = !glass_chosen())) action = 21;
+                if (ROW("Glass", .icon = CUI_ICON_LAYERS, .checked = glass_chosen())) action = 22;
                 cui_menu_separator(ui);
                 if (ROW("Show Hidden Files", .icon = CUI_ICON_EYE, .checked = A.show_hidden, .shortcut = "Ctrl H")) {
                     action = 5;
                 }
+                if (ROW("Show App Icons", .icon = CUI_ICON_GRID_3X3, .checked = A.show_app_icons)) action = 10;
                 if (ROW("Match Across Keyboards", .icon = CUI_ICON_KEYBOARD, .checked = fsearch_cross())) action = 6;
                 dfm_menu.kb_item = cui_get_rect(ui, cui_make_id(ui, "Match Across Keyboards"));
                 cui_menu_separator(ui);
@@ -201,7 +203,7 @@ static void main_menu(const header_plan *hp) {
                 }
                 /* New windows open here in place of Home; checked while this folder is the one. Clicking it again goes back to Home. */
                 if (A.loc == LOC_FOLDER && !A.searching &&
-                    ROW("Start in This Folder", .icon = CUI_ICON_MAP_PIN, .checked = start_folder()[0] && same_path(A.path, start_folder()))) action = 10;
+                    ROW("Start in This Folder", .icon = CUI_ICON_MAP_PIN, .checked = start_folder()[0] && same_path(A.path, start_folder()))) action = 20;
                 cui_menu_separator(ui);
                 if (ui_crash_available() && ROW("Crash Report\xE2\x80\xA6", .icon = CUI_ICON_FILE_TEXT)) action = 9;
                 if (ROW(ui_update_label(), .icon = CUI_ICON_DOWNLOAD, .shortcut = DFM_VERSION)) action = 8;   /* fork: the version, out of the sidebar's foot */
@@ -221,8 +223,9 @@ static void main_menu(const header_plan *hp) {
     case 7: app_toggle_default_fm(); dfm_menu.on = app_default_fm(); break;
     case 8: ui_update_open(); break;
     case 9: ui_crash_open(); break;
-    case 11: case 12: glass_set(action == 12); break;
-    case 10: start_folder_set(start_folder()[0] && same_path(A.path, start_folder()) ? NULL : A.path); break;
+    case 10: app_toggle_file_icons(); break;
+    case 21: case 22: glass_set(action == 22); break;
+    case 20: start_folder_set(start_folder()[0] && same_path(A.path, start_folder()) ? NULL : A.path); break;
     }
 }
 
