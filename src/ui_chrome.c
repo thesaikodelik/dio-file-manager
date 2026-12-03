@@ -573,15 +573,20 @@ static void view_options_menu(cui_placement where) {
     for (int i = 0; i < FS_SORT_COUNT; i++)
         if (ROW(KEYS[i], .checked = A.sort_key == i)) app_set_sort(i, A.sort_desc);
     cui_menu_separator(ui);
-    /* Two toggles side by side, one row in place of two, so the menu fits a window of ordinary height. Group by Date puts date
-     * headings in the details view, with folders among the files, while sorted by Modified or Created. */
-    cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_CENTER) {
-        static const char *const labels[2] = { "Reversed", "Group by Date" };
-        static const char *const icons[2] = { CUI_ICON_ARROW_DOWN, CUI_ICON_CALENDAR };
-        bool on[2] = { A.sort_desc, fs_group_dates() };
-        if (cui_toggle_group(ui, "sort-toggles", labels, 2, on, .icons = icons)) {
-            if (on[0] != A.sort_desc) app_set_sort(A.sort_key, on[0]);
-            if (on[1] != fs_group_dates()) { fs_set_group_dates(on[1]); app_resort_keep(); }
+    /* Two toggles side by side, one row in place of two, so the menu fits a window of ordinary height; each takes half the
+     * width, as Set as Default and Reset do. Group by Date puts date headings in the details view, with folders among the
+     * files, while sorted by Modified or Created. */
+    cui_row(ui, .width = CUI_FILL, .gap = 8) {
+        bool desc = A.sort_desc, group = fs_group_dates();
+        if (cui_button(ui, "Reversed", .variant = CUI_BUTTON_SECONDARY, .width = CUI_FILL, .icon = CUI_ICON_ARROW_DOWN,
+                       .selected = desc, .color = desc ? CUI_COLOR_ACCENT : CUI_COLOR_FOREGROUND)) {
+            app_set_sort(A.sort_key, !desc);
+            ui_menu_eat_activation();
+        }
+        if (cui_button(ui, "Group by Date", .variant = CUI_BUTTON_SECONDARY, .width = CUI_FILL, .icon = CUI_ICON_CALENDAR,
+                       .selected = group, .color = group ? CUI_COLOR_ACCENT : CUI_COLOR_FOREGROUND)) {
+            fs_set_group_dates(!group);
+            app_resort_keep();
             ui_menu_eat_activation();
         }
     }
