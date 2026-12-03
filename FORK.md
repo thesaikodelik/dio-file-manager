@@ -24,3 +24,10 @@ of the author's work and follows every upstream change.
 ## Features added here
 
 Each one is a separate commit, so it can also be offered upstream as its own pull request.
+
+- **Space opens QuickLook** (`src/quicklook.c`): the preview of the item under the cursor, which follows the cursor.
+- **Sort by Created** and **date groups** (Today, Yesterday, ...) in the details view, View options > Group by Date.
+- **Start folder**: Main Menu > Start in This Folder (`src/startfolder.c`).
+- **Window place**: a new window opens where the last one closed (`src/winplace.c`).
+- **Glass**: Main Menu > Glass, Windows 11's Acrylic backdrop (`src/glass.c`). It needs one change to CUI's OpenGL
+  renderer, made at configure time by `cmake/fork-cui-patches.cmake`.

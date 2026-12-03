@@ -29,6 +29,7 @@
 #include "quicklook.h"
 #include "startfolder.h"
 #include "winplace.h"
+#include "glass.h"
 
 #define WM_DFM_SIZES (WM_APP + 7)   /* the folder-size engine has results: draw a frame */
 #define WM_DFM_WATCH (WM_APP + 8)   /* the folder watch settled a change: draw a frame, which lists the folder again */
@@ -1224,6 +1225,7 @@ int main(void) {
     A.drive_n = fs_drives(A.drives, 26);
     theme_load_fonts(A.ui);
     app_set_theme(o.theme);
+    glass_init(hwnd, !shot && !cui_app_is_software(g_app));
     const char *start = o.path[0] ? o.path : A.places[0];
     if (!o.path[0] && start_folder()[0] && fs_is_dir(start_folder())) start = start_folder();   /* Main Menu > Start in This Folder */
     if (!start[0] || !fs_is_dir(start)) start = A.drive_n ? A.drives[0].root : "C:\\";
