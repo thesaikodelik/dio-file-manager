@@ -829,13 +829,13 @@ static void frame(void) {
                 }
             }
         }
-        /* fork: with Glass the header is the sidebar's glass and only the files below it get the surface */
+        /* fork: with Glass the header is the sidebar's glass; the file list draws its own rounded surface below it */
         bool glass = glass_on();
         cui_column(ui, .width = CUI_FILL, .height = CUI_FILL, .bg = glass ? CUI_COLOR_BACKGROUND : CUI_COLOR_SURFACE, .border_color = CUI_COLOR_BORDER_SUBTLE) {
             ui_content_header();
             /* The content takes the height the header and the bottom bar leave, not what it asks for: an empty folder's picture and text
              * would otherwise push the bottom bar below the window. */
-            cui_column(ui, .width = CUI_FILL, .height = CUI_PX(A.content_h + strip), .gap = 0, .bg = glass ? CUI_COLOR_SURFACE : (cui_color){ 0 }) {
+            cui_column(ui, .width = CUI_FILL, .height = CUI_PX(A.content_h + strip), .gap = 0) {
                 fsearch_chip();
                 cui_box(ui, .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_PX(A.content_h), .clip = true) {
                     if (cmp_open()) cmp_view(); else content_body();
