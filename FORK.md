@@ -14,7 +14,7 @@ of the author's work and follows every upstream change.
   numbers never run ahead of or clash with upstream's, and the in-app updater moves on with each upstream release.
   The fork's own changes reach users with the next upstream release; until then they can be tried from the
   `Build branch` run's artifact. A merge conflict, or an upstream change to a workflow file, stops the sync until it
-  is merged by hand; a conflict also opens an issue in this repository.
+  is merged by hand.
 - **Same install paths as upstream.** The exe, the launcher, the Run value and the registry keys keep upstream's
   names, so a machine that already allows upstream Dio (for example with antivirus exceptions on its two folders)
   allows this build too.

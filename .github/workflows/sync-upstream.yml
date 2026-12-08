@@ -1,7 +1,6 @@
 # Fork only: brings omid3098/dio-file-manager's main into this fork every day and releases the result, so the app's
 # in-app updater (which reads this fork's releases, see FORK.md) keeps getting the author's fixes on top of the fork's own
-# features. A merge conflict fails the run and opens (or comments on) an issue here; nothing is pushed until it is
-# resolved by hand.
+# features. A merge conflict fails the run, and nothing is pushed until it is resolved by hand.
 #
 # A push made with GITHUB_TOKEN starts no other workflow, so this run tags the merge itself and then asks Release to
 # build that tag (workflow_dispatch is the one event GITHUB_TOKEN may start). GITHUB_TOKEN also cannot push a change to
@@ -16,7 +15,6 @@ on:
 permissions:
   contents: write
   actions: write
-  issues: write
 
 concurrency:
   group: sync-upstream
@@ -44,16 +42,7 @@ jobs:
           if git merge-base --is-ancestor upstream/main HEAD; then
             echo 'Already has everything from upstream.'
           else
-            if ! git merge --no-edit -m 'Merge upstream omid3098/dio-file-manager main' upstream/main; then
-              # A conflict is resolved by hand; an open issue says so, in place of a run that fails each day unseen.
-              files=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
-              git merge --abort
-              title='Sync upstream: merge conflict'
-              body="Merging omid3098/dio-file-manager main into main conflicts in: ${files}. Merge it by hand (see FORK.md); the next run then releases."
-              n=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
-              if [ -n "$n" ]; then gh issue comment "$n" -R "$GITHUB_REPOSITORY" --body "$body"; else gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
-              exit 1
-            fi
+            git merge --no-edit -m 'Merge upstream omid3098/dio-file-manager main' upstream/main
             git push origin HEAD:main
             echo 'Merged upstream main.'
           fi
