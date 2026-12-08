@@ -5,7 +5,13 @@
  * it when that path is already shown, and Switch changes an open preview to another path and does nothing while none is
  * open. Both return false when QuickLook is not running, so the caller can keep its own meaning for the key. */
 #include <stdbool.h>
+#include <cui/cui.h>
 
 bool quicklook_toggle(const char *path);   /* UTF-8 path */
 bool quicklook_switch(const char *path);
+
+/* Wired into the main loop: Space with no modifiers toggles the preview of the item under the cursor; once it has, moving
+ * the cursor moves the preview along. Without QuickLook running, Space keeps its old meaning. */
+void quicklook_keys(cui_ctx *ui);
+void quicklook_follow(void);
 #endif

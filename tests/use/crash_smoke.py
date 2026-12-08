@@ -193,7 +193,7 @@ def recovery_claim(path, saved, folder):
         b = base.App('claim-second',folder)
         try:
             assert not b.snap()['crash']['available'] and not b.snap()['crash']['toast']
-            main_menu(b); assert len(b.snap()['menu_rows']) == 10
+            main_menu(b); assert len(b.snap()['menu_rows']) == 7
             assert not path.with_name(f'last-crash-view.{b.proc.pid}.txt').exists()
         finally: b.close()
         assert claimed.read_bytes() == saved and a.snap()['crash']['available']
@@ -210,7 +210,7 @@ def update_deferral(path, saved, folder):
         def log_message(self, *_): pass
         def do_GET(self):
             data = json.dumps({'tag_name':tag,'draft':False,'prerelease':False,
-                'html_url':'https://github.com/thesaikodelik/dio-file-manager/releases/tag/'+tag,
+                'html_url':'https://github.com/omid3098/dio-file-manager/releases/tag/'+tag,
                 'assets':[{'name':'dio-file-manager.exe','size':base.EXE.stat().st_size,
                 'digest':'sha256:'+'0'*64,'browser_download_url':origin+'/asset'}]}).encode()
             self.send_response(200); self.send_header('Content-Length',str(len(data)))
@@ -320,7 +320,7 @@ def recovery():
     a = base.App('silent-second-launch',canary)
     try:
         assert not a.snap()['crash']['available'] and not a.snap()['crash']['toast']
-        main_menu(a); assert len(a.snap()['menu_rows']) == 10
+        main_menu(a); assert len(a.snap()['menu_rows']) == 7
     finally: a.close()
     blocked = WORK/'unwritable-profile'; blocked.mkdir(exist_ok=True)
     (blocked/'dio-file-manager').write_text('directory deliberately blocked')

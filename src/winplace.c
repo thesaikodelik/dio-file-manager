@@ -1,11 +1,12 @@
 #include <windows.h>
 #include <wchar.h>
+#include <commctrl.h>
 #include "winplace.h"
 
 static const wchar_t KEY[] = L"Software\\Dio File Manager", VALUE[] = L"WindowPlacement";
 typedef struct { DWORD version; RECT normal; DWORD maximized; } saved_place;
 
-void winplace_save(void *hwnd) {
+static void winplace_save(HWND hwnd) {
     WINDOWPLACEMENT wp = { sizeof wp };
     if (!GetWindowPlacement(hwnd, &wp)) return;
     RECT r = wp.rcNormalPosition;
@@ -27,7 +28,7 @@ static BOOL CALLBACK find_same(HWND w, LPARAM l) {
     return TRUE;
 }
 
-bool winplace_restore(void *hwnd) {
+static bool winplace_restore(HWND hwnd) {
     saved_place s;
     DWORD n = sizeof s;
     if (RegGetValueW(HKEY_CURRENT_USER, KEY, VALUE, RRF_RT_REG_BINARY, NULL, &s, &n) != ERROR_SUCCESS || n != sizeof s || s.version != 1) return false;
@@ -42,4 +43,17 @@ bool winplace_restore(void *hwnd) {
     wp.flags = 0;
     SetWindowPlacement(hwnd, &wp);
     return s.maximized != 0;
+}
+
+/* A subclass of its own, so the app's window procedure needs no line for this. */
+static LRESULT CALLBACK on_close(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR id, DWORD_PTR data) {
+    (void)id; (void)data;
+    if (m == WM_CLOSE || m == WM_DESTROY) winplace_save(h);
+    if (m == WM_NCDESTROY) RemoveWindowSubclass(h, on_close, 1);
+    return DefSubclassProc(h, m, w, l);
+}
+
+bool winplace_attach(void *hwnd) {
+    SetWindowSubclass(hwnd, on_close, 1, 0);
+    return winplace_restore(hwnd);
 }

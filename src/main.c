@@ -106,8 +106,6 @@ static void nav_press(int dir) {
     if (A.ui) cui_request_redraw(A.ui);
 }
 
-static bool keep_place;   /* a window on the desktop (not a screenshot or a check) leaves its place for the next one */
-
 static void stop_size_move_timer(HWND h) {
     if (size_move_timer) {
         KillTimer(h, TIMER_SIZEMOVE);
@@ -148,7 +146,6 @@ static void request_window_redraw(HWND h) {
 static LRESULT CALLBACK test_input_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     LRESULT chrome_result;
     bool sync_after = false;
-    if ((m == WM_CLOSE || m == WM_DESTROY) && keep_place) winplace_save(h);
     switch (m) {
     case WM_ENTERSIZEMOVE:
         in_size_move = true;
@@ -718,33 +715,6 @@ static void mouse_nav(void) {
     nav_n = 0;
 }
 
-/* Space previews the item under the cursor in QuickLook when QuickLook runs, as it does in Explorer; without QuickLook,
- * Space keeps its old meaning. Once Space has previewed, moving the cursor moves the preview along (QuickLook ignores
- * that while its window is closed). */
-static bool previewed;
-static char preview_path[FS_PATH_MAX];
-
-static bool cursor_path(char *out, size_t cap) {
-    if (A.cursor < 0 || A.cursor >= A.vis_n || A.loc == LOC_TRASH || (app_item(A.cursor)->flags & FS_INCOMING)) return false;
-    app_path_of(A.cursor, out, cap);
-    return out[0] != 0;
-}
-
-static void space_preview(cui_ctx *ui) {
-    char p[FS_PATH_MAX];
-    if (!cui_key_pressed(ui, CUI_KEY_SPACE) || cui_key_mods(ui) || !cursor_path(p, sizeof p) || !quicklook_toggle(p)) return;
-    ui_menu_eat_activation();   /* the focused item must not take the Space too */
-    previewed = true;
-    snprintf(preview_path, sizeof preview_path, "%s", p);
-}
-
-static void preview_follow_cursor(void) {
-    char p[FS_PATH_MAX];
-    if (!previewed || !cursor_path(p, sizeof p) || !strcmp(p, preview_path)) return;
-    snprintf(preview_path, sizeof preview_path, "%s", p);
-    quicklook_switch(p);
-}
-
 static void global_keys(void) {
     path_key = false;
     cui_ctx *ui = A.ui;
@@ -773,7 +743,7 @@ static void global_keys(void) {
         if (cui_key_pressed(ui, CUI_KEY_ESCAPE) && A.search_open) app_set_search_open(false);
         return;
     }
-    space_preview(ui);
+    quicklook_keys(ui);   /* Space previews in QuickLook when it runs */
     if (cui_shortcut(ui, CUI_MOD_CTRL, CUI_KEY_A)) app_select_all();
     act_keys(delete_mods);
     if (act_modal_open()) return;
@@ -993,7 +963,7 @@ static void frame(void) {
     ui_update_frame();
     typed_letters();
     ui_tree_after_frame();
-    preview_follow_cursor();
+    quicklook_follow();
     dnd_frame_end();
     field_keys = cui_wants_keyboard(ui) || path_key;
     ui_popup_tooltips(ui);
@@ -1414,8 +1384,7 @@ int main(void) {
         sb_log = fopen(flog, "w");
     }
     ui_window_callback(g_app, window_frame, o.test_state);
-    keep_place = !shot && !test_mode;
-    bool maximized = keep_place && winplace_restore(hwnd);   /* where the last window closed */
+    bool maximized = !shot && !test_mode && winplace_attach(hwnd);   /* where the last window closed */
     if (!shot) { ShowWindow(hwnd, maximized ? SW_SHOWMAXIMIZED : SW_SHOWDEFAULT); UpdateWindow(hwnd); if (o.take_window) bring_front(hwnd); }
 
     int frames = 0, rc = 0, ready = 0, ready_search = 0;

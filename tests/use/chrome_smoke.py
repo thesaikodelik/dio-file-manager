@@ -588,7 +588,7 @@ def inside():
         return inside and (v[3] <= 0 or (r[1] >= v[1] - 0.5 and r[1] + r[3] <= v[1] + v[3] + 0.5))
 
     def view_options_reachable(a, theme):
-        """S4: at 360x280 every View options row (Name, Size, Modified, Type, Created, Show Hidden Files) can be reached with
+        """S4: at 360x280 every View options row (Name, Size, Modified, Type, Reversed Order, Show Hidden Files) can be reached with
         the mouse wheel and with the keyboard, and the keyboard's highlighted row stays on screen."""
         set_client(a, 360, 280)
         g = Geo(a)
@@ -680,7 +680,7 @@ def inside():
         a.click(*g.mid(hdr[3]))
         a.until('The main menu did not open', lambda: a.snap()['popups'] >= 1)
         time.sleep(.4)
-        assert len(a.snap()['menu_rows']) == 11, f"The 360 px main menu should hold Show App Icons and Check for Updates: {a.snap()['menu_rows']}"
+        assert len(a.snap()['menu_rows']) == 8, f"The 360 px main menu should hold Show App Icons and Check for Updates: {a.snap()['menu_rows']}"
 
     def menu_switch(a, theme):
         """The main menu holds the default file manager switch inside the window, in the sidebar (1280 px) and in the narrow header menu (360 px)."""

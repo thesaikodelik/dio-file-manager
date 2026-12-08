@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "fs.h"
+#include "ui.h"   /* before anything that brings in commctrl.h */
 #include "quicklook.h"
 
 /* QuickLook names its pipe after the signed-in user's SID, so each user's Dio talks to that user's QuickLook. */
@@ -44,3 +44,30 @@ static bool ql_send(const char *verb, const char *path) {
 
 bool quicklook_toggle(const char *path) { return ql_send("Toggle", path); }
 bool quicklook_switch(const char *path) { return ql_send("Switch", path); }
+
+/* Space previews the item under the cursor in QuickLook when QuickLook runs, as it does in Explorer; without QuickLook,
+ * Space keeps its old meaning. Once Space has previewed, moving the cursor moves the preview along (QuickLook ignores
+ * that while its window is closed). */
+static bool previewed;
+static char preview_path[FS_PATH_MAX];
+
+static bool cursor_path(char *out, size_t cap) {
+    if (A.cursor < 0 || A.cursor >= A.vis_n || A.loc == LOC_TRASH || (app_item(A.cursor)->flags & FS_INCOMING)) return false;
+    app_path_of(A.cursor, out, cap);
+    return out[0] != 0;
+}
+
+void quicklook_keys(cui_ctx *ui) {
+    char p[FS_PATH_MAX];
+    if (!cui_key_pressed(ui, CUI_KEY_SPACE) || cui_key_mods(ui) || !cursor_path(p, sizeof p) || !quicklook_toggle(p)) return;
+    ui_menu_eat_activation();   /* the focused item must not take the Space too */
+    previewed = true;
+    snprintf(preview_path, sizeof preview_path, "%s", p);
+}
+
+void quicklook_follow(void) {
+    char p[FS_PATH_MAX];
+    if (!previewed || !cursor_path(p, sizeof p) || !strcmp(p, preview_path)) return;
+    snprintf(preview_path, sizeof preview_path, "%s", p);
+    quicklook_switch(p);
+}
